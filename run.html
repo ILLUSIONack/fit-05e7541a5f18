@@ -1,0 +1,69 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Run-walk</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,system-ui,sans-serif;background:#111;color:#eee;padding:16px 16px 40px;max-width:520px;margin:auto}
+h1{font-size:18px;margin:0 0 12px;color:#aaa;font-weight:600}
+#card{border-radius:20px;padding:22px;text-align:center;background:#222;transition:background .3s}
+#card.jog{background:#b4380f}#card.walk{background:#1f5f3a}#card.warm{background:#264a73}#card.done{background:#444}
+#phase{font-size:34px;font-weight:800;letter-spacing:.5px}
+#speed{font-size:20px;margin-top:4px;opacity:.9}
+#time{font-size:88px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin:8px 0}
+#round{font-size:18px;opacity:.9}
+#next{margin-top:10px;font-size:15px;opacity:.8}
+.bar{height:8px;background:#333;border-radius:4px;margin:14px 0;overflow:hidden}.bar i{display:block;height:100%;background:#eee;width:0}
+.row{display:flex;gap:10px;margin-top:12px}
+button{flex:1;font-size:19px;font-weight:700;padding:16px;border:0;border-radius:14px;background:#333;color:#fff}
+button.go{background:#e8e8e8;color:#111}
+label{display:block;margin:14px 0 6px;color:#aaa;font-size:14px}
+input,select,textarea{width:100%;font-size:17px;padding:10px;border-radius:10px;border:1px solid #444;background:#1b1b1b;color:#eee}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#log{white-space:pre-wrap;background:#1b1b1b;border-radius:10px;padding:10px;font-size:14px;min-height:40px}
+.small{font-size:13px;color:#888;margin-top:8px}
+</style></head><body>
+<h1>Run-walk · 8 × (1 min jog + 2 min walk)</h1>
+<div id="card"><div id="phase">Ready</div><div id="speed">Press Start</div>
+<div id="time">00:00</div><div id="round">Total 0:00 / 34:00</div><div id="next"></div></div>
+<div class="bar"><i id="prog"></i></div>
+<div class="row"><button class="go" id="start">Start</button><button id="skip">Skip ⏭</button></div>
+<div class="row"><button id="reset">Reset</button></div>
+
+<div class="grid">
+<div><label>Jog speed (km/h)</label><input id="js" type="number" step="0.5" value="7"></div>
+<div><label>Walk speed (km/h)</label><input id="ws" type="number" step="0.5" value="5"></div>
+</div>
+<label>Back / knee / shin</label>
+<select id="feel"><option>back ok</option><option>back a bit tight</option><option>stopped: back pain</option><option>knee or shin pain</option></select>
+<label>Notes</label><textarea id="notes" rows="2" placeholder="e.g. jog felt easy"></textarea>
+<label>Result to send to Hermes</label><div id="log">Not started</div>
+<div class="row"><button id="copy">Copy result</button></div>
+<p class="small">Screen stays on while running (if your browser allows). Beeps and vibration at every switch. Stop and walk for sharp pain.</p>
+<script>
+const $=id=>document.getElementById(id);
+function plan(){const js=$('js').value,ws=$('ws').value,p=[{k:'warm',n:'Warm-up walk',s:'4.5–5 km/h',d:300}];
+for(let i=1;i<=8;i++){p.push({k:'jog',n:'JOG',s:js+' km/h · talk-pace',d:60,r:i});p.push({k:'walk',n:'Walk',s:ws+' km/h',d:120,r:i});}
+p.push({k:'warm',n:'Cool-down walk',s:'4.5 km/h',d:300});return p;}
+let P=plan(),i=-1,left=0,timer=null,running=false,done=0,startT=null,wl=null,elapsed=0;
+const total=()=>P.reduce((a,b)=>a+b.d,0);
+const fmt=s=>{s=Math.max(0,Math.round(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
+let ac;function beep(n=1){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();for(let k=0;k<n;k++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+k*0.25;g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.21);}}catch(e){} if(navigator.vibrate)navigator.vibrate(n>1?[300,100,300]:300);}
+function go(idx){i=idx;if(i>=P.length){finish();return;}left=P[i].d;beep(P[i].k==='jog'?2:1);draw();}
+function draw(){const c=$('card');if(i<0){return;}const ph=P[i];c.className=ph.k;$('phase').textContent=ph.n;$('speed').textContent=ph.s;$('time').textContent=fmt(left);
+$('round').textContent=(ph.r?('Round '+ph.r+' of 8 · '):'')+'Total '+fmt(elapsed).replace(/^0/,'')+' / '+fmt(total()).replace(/^0/,'');
+const nx=P[i+1];$('next').textContent=nx?('Next: '+nx.n+' '+fmt(nx.d)):'Last part';
+$('prog').style.width=(100*elapsed/total())+'%';}
+function tick(){left--;elapsed++;if(left===3||left===2||left===1){/*countdown*/}
+if(left<=0){if(P[i].k==='jog')done=P[i].r;go(i+1);}else draw();updLog();}
+async function lock(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
+$('start').onclick=()=>{if(!running){if(i<0){P=plan();startT=new Date();go(0);}running=true;timer=setInterval(tick,1000);$('start').textContent='Pause';lock();}
+else{running=false;clearInterval(timer);$('start').textContent='Resume';}};
+$('skip').onclick=()=>{if(i<0)return;elapsed+=left;if(P[i].k==='jog')done=P[i].r;go(i+1);updLog();};
+$('reset').onclick=()=>{if(!confirm('Reset?'))return;clearInterval(timer);running=false;i=-1;elapsed=0;done=0;$('start').textContent='Start';$('card').className='';$('phase').textContent='Ready';$('speed').textContent='Press Start';$('time').textContent='00:00';$('next').textContent='';$('prog').style.width='0';updLog();};
+function finish(){clearInterval(timer);running=false;$('card').className='done';$('phase').textContent='Done ✓';$('speed').textContent='Send the result below';$('time').textContent=fmt(elapsed);$('next').textContent='';$('start').textContent='Start';beep(3);updLog();if(wl)wl.release();}
+function updLog(){if(!startT){$('log').textContent='Not started';return;}
+$('log').textContent=`Run-walk ${startT.toLocaleDateString('en-GB')} ${startT.toTimeString().slice(0,5)}: ${done}/8 rounds, jog ${$('js').value} km/h, walk ${$('ws').value} km/h, ${Math.round(elapsed/60)} min, ${$('feel').value}`+($('notes').value?`. ${$('notes').value}`:'');}
+['js','ws','feel','notes'].forEach(id=>$(id).addEventListener('input',()=>{if(i<0)P=plan();else{const cur=P[i];P=plan();}updLog();if(i>=0)draw();}));
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Select & copy manually'}setTimeout(()=>$('copy').textContent='Copy result',1500)};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running)lock();});
+</script></body></html>

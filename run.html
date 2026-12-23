@@ -22,9 +22,9 @@ input,select,textarea{width:100%;font-size:17px;padding:10px;border-radius:10px;
 #log{white-space:pre-wrap;background:#1b1b1b;border-radius:10px;padding:10px;font-size:14px;min-height:40px}
 .small{font-size:13px;color:#888;margin-top:8px}
 </style></head><body>
-<h1>Run-walk · 8 × (1 min jog + 2 min walk)</h1>
+<h1 id="title">Run-walk</h1>
 <div id="card"><div id="phase">Ready</div><div id="speed">Press Start</div>
-<div id="time">00:00</div><div id="round">Total 0:00 / 34:00</div><div id="next"></div></div>
+<div id="time">00:00</div><div id="round"></div><div id="next"></div></div>
 <div class="bar"><i id="prog"></i></div>
 <div class="row"><button class="go" id="start">Start</button><button id="skip">Skip ⏭</button></div>
 <div class="row"><button id="reset">Reset</button></div>
@@ -41,8 +41,12 @@ input,select,textarea{width:100%;font-size:17px;padding:10px;border-radius:10px;
 <p class="small">Screen stays on while running (if your browser allows). Beeps and vibration at every switch. Stop and walk for sharp pain.</p>
 <script>
 const $=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search),JOG=+(Q.get('jog')||1)*60,WALK=+(Q.get('walk')??2)*60,R=+(Q.get('rounds')||8);
+if(Q.get('js'))$('js').value=Q.get('js');if(Q.get('ws'))$('ws').value=Q.get('ws');
+const m=x=>(x/60).toString();
+$('title').textContent='Run-walk · '+(R>1||WALK?R+' × ('+m(JOG)+' min jog'+(WALK?' + '+m(WALK)+' min walk':'')+')':m(JOG)+' min continuous jog');
 function plan(){const js=$('js').value,ws=$('ws').value,p=[{k:'warm',n:'Warm-up walk',s:'4.5–5 km/h',d:300}];
-for(let i=1;i<=8;i++){p.push({k:'jog',n:'JOG',s:js+' km/h · talk-pace',d:60,r:i});p.push({k:'walk',n:'Walk',s:ws+' km/h',d:120,r:i});}
+for(let i=1;i<=R;i++){p.push({k:'jog',n:'JOG',s:js+' km/h · talk-pace',d:JOG,r:i});if(WALK&&i<R||WALK&&R>1)p.push({k:'walk',n:'Walk',s:ws+' km/h',d:WALK,r:i});}
 p.push({k:'warm',n:'Cool-down walk',s:'4.5 km/h',d:300});return p;}
 let P=plan(),i=-1,left=0,timer=null,running=false,done=0,startT=null,wl=null,elapsed=0;
 const total=()=>P.reduce((a,b)=>a+b.d,0);
@@ -50,7 +54,7 @@ const fmt=s=>{s=Math.max(0,Math.round(s));return String(Math.floor(s/60)).padSta
 let ac;function beep(n=1){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();for(let k=0;k<n;k++){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=880;o.connect(g);g.connect(ac.destination);const t=ac.currentTime+k*0.25;g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.21);}}catch(e){} if(navigator.vibrate)navigator.vibrate(n>1?[300,100,300]:300);}
 function go(idx){i=idx;if(i>=P.length){finish();return;}left=P[i].d;beep(P[i].k==='jog'?2:1);draw();}
 function draw(){const c=$('card');if(i<0){return;}const ph=P[i];c.className=ph.k;$('phase').textContent=ph.n;$('speed').textContent=ph.s;$('time').textContent=fmt(left);
-$('round').textContent=(ph.r?('Round '+ph.r+' of 8 · '):'')+'Total '+fmt(elapsed).replace(/^0/,'')+' / '+fmt(total()).replace(/^0/,'');
+$('round').textContent=(ph.r?('Round '+ph.r+' of '+R+' · '):'')+'Total '+fmt(elapsed).replace(/^0/,'')+' / '+fmt(total()).replace(/^0/,'');
 const nx=P[i+1];$('next').textContent=nx?('Next: '+nx.n+' '+fmt(nx.d)):'Last part';
 $('prog').style.width=(100*elapsed/total())+'%';}
 function tick(){left--;elapsed++;if(left===3||left===2||left===1){/*countdown*/}
@@ -62,8 +66,9 @@ $('skip').onclick=()=>{if(i<0)return;elapsed+=left;if(P[i].k==='jog')done=P[i].r
 $('reset').onclick=()=>{if(!confirm('Reset?'))return;clearInterval(timer);running=false;i=-1;elapsed=0;done=0;$('start').textContent='Start';$('card').className='';$('phase').textContent='Ready';$('speed').textContent='Press Start';$('time').textContent='00:00';$('next').textContent='';$('prog').style.width='0';updLog();};
 function finish(){clearInterval(timer);running=false;$('card').className='done';$('phase').textContent='Done ✓';$('speed').textContent='Send the result below';$('time').textContent=fmt(elapsed);$('next').textContent='';$('start').textContent='Start';beep(3);updLog();if(wl)wl.release();}
 function updLog(){if(!startT){$('log').textContent='Not started';return;}
-$('log').textContent=`Run-walk ${startT.toLocaleDateString('en-GB')} ${startT.toTimeString().slice(0,5)}: ${done}/8 rounds, jog ${$('js').value} km/h, walk ${$('ws').value} km/h, ${Math.round(elapsed/60)} min, ${$('feel').value}`+($('notes').value?`. ${$('notes').value}`:'');}
-['js','ws','feel','notes'].forEach(id=>$(id).addEventListener('input',()=>{if(i<0)P=plan();else{const cur=P[i];P=plan();}updLog();if(i>=0)draw();}));
+$('log').textContent=`Run-walk ${startT.toLocaleDateString('en-GB')} ${startT.toTimeString().slice(0,5)}: ${done}/${R} rounds, ${m(JOG)}/${m(WALK)} min, jog ${$('js').value} km/h, walk ${$('ws').value} km/h, ${Math.round(elapsed/60)} min, ${$('feel').value}`+($('notes').value?`. ${$('notes').value}`:'');}
+['js','ws','feel','notes'].forEach(id=>$(id).addEventListener('input',()=>{P=plan();updLog();if(i>=0)draw();}));
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('log').textContent);$('copy').textContent='Copied ✓'}catch(e){$('copy').textContent='Select & copy manually'}setTimeout(()=>$('copy').textContent='Copy result',1500)};
+$('round').textContent='Total '+fmt(total()).replace(/^0/,'');
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running)lock();});
 </script></body></html>
